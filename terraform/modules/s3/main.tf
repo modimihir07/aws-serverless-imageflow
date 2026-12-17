@@ -111,31 +111,6 @@ resource "aws_s3_bucket_public_access_block" "processed" {
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_policy" "processed" {
-  bucket = aws_s3_bucket.processed.id
-  policy = data.aws_iam_policy_document.processed_ssl.json
-}
-
-data "aws_iam_policy_document" "processed_ssl" {
-  statement {
-    effect = "Deny"
-    principals {
-      type        = "*"
-      identifiers = ["*"]
-    }
-    actions = ["s3:*"]
-    resources = [
-      aws_s3_bucket.processed.arn,
-      "${aws_s3_bucket.processed.arn}/*"
-    ]
-    condition {
-      test     = "Bool"
-      variable = "aws:SecureTransport"
-      values   = ["false"]
-    }
-  }
-}
-
 resource "aws_s3_bucket_lifecycle_configuration" "processed" {
   bucket = aws_s3_bucket.processed.id
   rule {
@@ -179,43 +154,6 @@ resource "aws_s3_bucket_public_access_block" "frontend" {
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
-}
-
-resource "aws_s3_bucket_policy" "frontend" {
-  bucket = aws_s3_bucket.frontend.id
-  policy = data.aws_iam_policy_document.frontend.json
-}
-
-data "aws_iam_policy_document" "frontend" {
-  statement {
-    sid    = "EnforceTLSRequestsOnly"
-    effect = "Deny"
-    principals {
-      type        = "*"
-      identifiers = ["*"]
-    }
-    actions = ["s3:*"]
-    resources = [
-      aws_s3_bucket.frontend.arn,
-      "${aws_s3_bucket.frontend.arn}/*"
-    ]
-    condition {
-      test     = "Bool"
-      variable = "aws:SecureTransport"
-      values   = ["false"]
-    }
-  }
-
-  statement {
-    sid    = "AllowCloudFrontOAC"
-    effect = "Allow"
-    principals {
-      type        = "AWS"
-      identifiers = [var.cloudfront_oac_arn]
-    }
-    actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.frontend.arn}/*"]
-  }
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "frontend" {

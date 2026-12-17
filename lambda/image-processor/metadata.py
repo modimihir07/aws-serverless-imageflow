@@ -14,11 +14,12 @@ def put_image_metadata(
     file_size: int,
     content_type: str,
     blurhash: str | None = None,
+    upload_date: str | None = None,
 ) -> dict:
-    now = datetime.now(timezone.utc).isoformat()
+    ts = upload_date or datetime.now(timezone.utc).isoformat()
     item = {
         "image_id": image_id,
-        "upload_date": now,
+        "upload_date": ts,
         "original_key": original_key,
         "variants": variants,
         "file_size": file_size,
@@ -27,9 +28,8 @@ def put_image_metadata(
         "blurhash": blurhash or "",
         "ttl": int(datetime.now(timezone.utc).timestamp()) + 86400 * 365,
     }
-    # Idempotency fix: Enforce conditional write using attribute_not_exists(image_id).
-    # If a duplicate S3 ObjectCreated event arrives, DynamoDB rejects the duplicate write,
-    # preventing metadata overwrite and duplicate records.
+    # DynamoDB base table uses image_id as the sole hash_key so attribute_not_exists(image_id)
+    # atomically prevents duplicate writes across S3 retries regardless of timestamp.
     table.put_item(
         Item=item,
         ConditionExpression="attribute_not_exists(image_id)",
@@ -45,7 +45,7 @@ def update_status(image_id: str, status: str, error: str | None = None) -> None:
         expr += ", error_message = :e"
         attrs[":e"] = error
     table.update_item(
-        Key={"image_id": image_id, "upload_date": datetime.now(timezone.utc).isoformat()},
+        Key={"image_id": image_id},
         UpdateExpression=expr,
         ExpressionAttributeValues=attrs,
         ExpressionAttributeNames=names,

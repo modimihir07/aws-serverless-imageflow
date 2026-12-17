@@ -195,3 +195,67 @@ def test_handler_oversized_file(mock_s3):
     resp = handler.handler(event, dummy_context)
     assert resp["statusCode"] == 200
     assert mock_s3.put_object.call_count == 0
+
+
+@patch.object(handler, "s3")
+def test_handler_raises_unhandled_error_for_async_dlq(mock_s3):
+    mock_s3.get_object.side_effect = RuntimeError("S3 transient failure")
+    event = {
+        "Records": [
+            {
+                "s3": {
+                    "bucket": {"name": "imageflow-uploads"},
+                    "object": {"key": "boom.jpg", "size": 100},
+                }
+            }
+        ]
+    }
+    with pytest.raises(RuntimeError, match="S3 transient failure"):
+        handler.handler(event, dummy_context)
+
+
+def test_put_image_metadata_idempotent_across_delayed_retries():
+    from botocore.exceptions import ClientError
+
+    store = {}
+
+    def fake_put_item(Item, ConditionExpression):
+        assert ConditionExpression == "attribute_not_exists(image_id)"
+        if Item["image_id"] in store:
+            raise ClientError(
+                {"Error": {"Code": "ConditionalCheckFailedException", "Message": "Exists"}},
+                "PutItem",
+            )
+        store[Item["image_id"]] = Item
+
+    def fake_update_item(Key, **kwargs):
+        assert set(Key.keys()) == {"image_id"}
+        store[Key["image_id"]]["status"] = kwargs["ExpressionAttributeValues"][":s"]
+
+    with patch.object(metadata, "table") as mock_table:
+        mock_table.put_item.side_effect = fake_put_item
+        mock_table.update_item.side_effect = fake_update_item
+
+        first = metadata.put_image_metadata(
+            image_id="img-dup-1",
+            original_key="photo.jpg",
+            variants=["photo_thumbnail.jpg"],
+            file_size=512,
+            content_type="image/jpeg",
+            upload_date="2026-01-01T00:00:00Z",
+        )
+        assert first["image_id"] == "img-dup-1"
+
+        with pytest.raises(ClientError):
+            metadata.put_image_metadata(
+                image_id="img-dup-1",
+                original_key="photo.jpg",
+                variants=["photo_thumbnail.jpg"],
+                file_size=512,
+                content_type="image/jpeg",
+                upload_date="2026-01-01T00:05:00Z",
+            )
+
+        assert len(store) == 1
+        metadata.update_status("img-dup-1", "archived")
+        assert store["img-dup-1"]["status"] == "archived"

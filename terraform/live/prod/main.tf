@@ -35,10 +35,9 @@ module "kms" {
 module "s3" {
   source = "../../modules/s3"
 
-  environment        = var.environment
-  bucket_prefix      = local.bucket_prefix
-  kms_key_arn        = module.kms.key_arn
-  cloudfront_oac_arn = module.cloudfront.frontend_oac_arn
+  environment   = var.environment
+  bucket_prefix = local.bucket_prefix
+  kms_key_arn   = module.kms.key_arn
 }
 
 module "dynamodb" {
@@ -67,6 +66,7 @@ module "lambda" {
   processor_package_path = var.processor_package_path
   api_package_path       = var.api_package_path
   processor_role_arn     = module.iam.image_processor_role_arn
+  processor_role_name    = module.iam.image_processor_role_name
   api_role_arn           = module.iam.image_api_role_arn
   processed_bucket_id    = module.s3.processed_bucket_id
   uploads_bucket_id      = module.s3.uploads_bucket_id
@@ -88,8 +88,12 @@ module "cloudfront" {
   source = "../../modules/cloudfront"
 
   environment                      = var.environment
-  frontend_bucket_regional_domain  = module.s3.frontend_bucket_id
-  processed_bucket_regional_domain = module.s3.processed_bucket_id
+  frontend_bucket_regional_domain  = module.s3.frontend_bucket_regional_domain_name
+  processed_bucket_regional_domain = module.s3.processed_bucket_regional_domain_name
+  frontend_bucket_id               = module.s3.frontend_bucket_id
+  frontend_bucket_arn              = module.s3.frontend_bucket_arn
+  processed_bucket_id              = module.s3.processed_bucket_id
+  processed_bucket_arn             = module.s3.processed_bucket_arn
   price_class                      = "PriceClass_All"
 }
 

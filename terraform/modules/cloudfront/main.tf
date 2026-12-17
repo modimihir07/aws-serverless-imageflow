@@ -66,17 +66,23 @@ resource "aws_cloudfront_distribution" "frontend" {
   }
 }
 
+resource "aws_cloudfront_origin_access_control" "images" {
+  name                              = "ImageFlow-ImagesOAC-${var.environment}"
+  description                       = "OAC for processed images S3 bucket"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
 resource "aws_cloudfront_distribution" "images" {
   enabled     = true
   price_class = var.price_class
   web_acl_id  = var.waf_acl_arn != "" ? var.waf_acl_arn : null
 
   origin {
-    domain_name = var.processed_bucket_regional_domain
-    origin_id   = "images-origin"
-    s3_origin_config {
-      origin_access_identity = aws_cloudfront_origin_access_identity.images.cloudfront_access_identity_path
-    }
+    domain_name              = var.processed_bucket_regional_domain
+    origin_id                = "images-origin"
+    origin_access_control_id = aws_cloudfront_origin_access_control.images.id
   }
 
   default_cache_behavior {
@@ -116,8 +122,88 @@ resource "aws_cloudfront_distribution" "images" {
   }
 }
 
-resource "aws_cloudfront_origin_access_identity" "images" {
-  comment = "OAI for images S3 bucket"
+resource "aws_s3_bucket_policy" "frontend" {
+  bucket = var.frontend_bucket_id
+  policy = data.aws_iam_policy_document.frontend_oac.json
+}
+
+data "aws_iam_policy_document" "frontend_oac" {
+  statement {
+    sid    = "EnforceTLSRequestsOnly"
+    effect = "Deny"
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    actions = ["s3:*"]
+    resources = [
+      var.frontend_bucket_arn,
+      "${var.frontend_bucket_arn}/*",
+    ]
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    sid    = "AllowCloudFrontOAC"
+    effect = "Allow"
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+    actions   = ["s3:GetObject"]
+    resources = ["${var.frontend_bucket_arn}/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.frontend.arn]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "processed" {
+  bucket = var.processed_bucket_id
+  policy = data.aws_iam_policy_document.processed_oac.json
+}
+
+data "aws_iam_policy_document" "processed_oac" {
+  statement {
+    sid    = "EnforceTLSRequestsOnly"
+    effect = "Deny"
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+    actions = ["s3:*"]
+    resources = [
+      var.processed_bucket_arn,
+      "${var.processed_bucket_arn}/*",
+    ]
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+
+  statement {
+    sid    = "AllowCloudFrontOAC"
+    effect = "Allow"
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+    actions   = ["s3:GetObject"]
+    resources = ["${var.processed_bucket_arn}/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.images.arn]
+    }
+  }
 }
 
 # Custom response headers policy for security headers

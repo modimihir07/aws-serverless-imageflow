@@ -18,6 +18,11 @@ variable "processor_role_arn" {
   type        = string
 }
 
+variable "processor_role_name" {
+  description = "Name of the IAM role for the image processor Lambda (used for least-privilege DLQ policy)"
+  type        = string
+}
+
 variable "api_role_arn" {
   description = "ARN of the IAM role for the image API Lambda"
   type        = string

@@ -165,12 +165,14 @@ data "aws_iam_policy_document" "step_functions_assume_role" {
 }
 
 resource "aws_iam_role_policy" "step_functions_lambda" {
+  count  = var.image_processor_lambda_arn != "" && var.image_api_lambda_arn != "" ? 1 : 0
   name   = "ImageFlow-StepFunctions-Lambda"
   role   = aws_iam_role.step_functions.name
-  policy = data.aws_iam_policy_document.step_functions_lambda.json
+  policy = data.aws_iam_policy_document.step_functions_lambda[0].json
 }
 
 data "aws_iam_policy_document" "step_functions_lambda" {
+  count = var.image_processor_lambda_arn != "" && var.image_api_lambda_arn != "" ? 1 : 0
   statement {
     actions   = ["lambda:InvokeFunction"]
     resources = [var.image_processor_lambda_arn, var.image_api_lambda_arn]

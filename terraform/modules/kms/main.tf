@@ -18,6 +18,22 @@ data "aws_iam_policy_document" "kms_key_policy" {
     # The key policy applies only to the key in which it is defined; scoping to specific ARNs is invalid in KMS.
     resources = ["*"]
   }
+
+  statement {
+    sid    = "AllowCloudFrontOACServiceAccess"
+    effect = "Allow"
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+    actions   = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey*"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
 }
 
 data "aws_caller_identity" "current" {}

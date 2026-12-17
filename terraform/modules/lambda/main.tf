@@ -21,6 +21,12 @@ resource "aws_lambda_function" "image_processor" {
     mode = "Active"
   }
 
+  dead_letter_config {
+    target_arn = aws_sqs_queue.dlq.arn
+  }
+
+  depends_on = [aws_iam_role_policy.image_processor_dlq]
+
   tags = {
     Environment = var.environment
     ManagedBy   = "terraform"
@@ -48,6 +54,12 @@ resource "aws_lambda_function" "image_api" {
   tracing_config {
     mode = "Active"
   }
+
+  dead_letter_config {
+    target_arn = aws_sqs_queue.dlq.arn
+  }
+
+  depends_on = [aws_iam_role_policy.image_processor_dlq]
 
   tags = {
     Environment = var.environment
@@ -95,10 +107,24 @@ resource "aws_sqs_queue" "dlq" {
   name                       = "ImageFlow-DLQ-${var.environment}"
   message_retention_seconds  = 1209600
   visibility_timeout_seconds = 300
+  sqs_managed_sse_enabled    = true
 
   tags = {
     Environment = var.environment
     ManagedBy   = "terraform"
+  }
+}
+
+resource "aws_iam_role_policy" "image_processor_dlq" {
+  name   = "ImageFlow-ImageProcessor-DLQ-${var.environment}"
+  role   = var.processor_role_name
+  policy = data.aws_iam_policy_document.image_processor_dlq.json
+}
+
+data "aws_iam_policy_document" "image_processor_dlq" {
+  statement {
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.dlq.arn]
   }
 }
 
@@ -110,6 +136,7 @@ resource "aws_lambda_function_event_invoke_config" "processor_dlq" {
       destination = aws_sqs_queue.dlq.arn
     }
   }
+  depends_on = [aws_iam_role_policy.image_processor_dlq]
 }
 
 resource "aws_cloudwatch_metric_alarm" "dlq_alarm" {

@@ -49,9 +49,9 @@ def handler(event: dict, context) -> dict:
         for record in records:
             _process_record(record)
         return {"statusCode": 200, "body": json.dumps({"processed": len(records)})}
-    except Exception as e:
-        logger.exception("Processing failed")
-        return {"statusCode": 500, "body": json.dumps({"error": str(e)})}
+    except Exception:
+        logger.exception("Processing failed; re-raising for Lambda async retries and DLQ")
+        raise
 
 
 def _process_record(record: S3EventRecord) -> None:
@@ -93,6 +93,7 @@ def _process_record(record: S3EventRecord) -> None:
             file_size=original_size,
             content_type=content_type,
             blurhash=blurhash,
+            upload_date=getattr(record, "event_time", None),
         )
     except ClientError as e:
         if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
